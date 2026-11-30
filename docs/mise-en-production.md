@@ -1,5 +1,9 @@
 # Mise en production et transfert
 
+> **Installation sur de nouveaux comptes :** suivre [guide-installation.md](guide-installation.md)
+> et [prompt-installation-claude.md](prompt-installation-claude.md). Ce document reste la
+> référence technique, notamment pour une base qui contient déjà des données.
+
 À suivre **dans l'ordre**. Ne fusionnez pas la branche dans `main` avant l'étape 6 : le nouveau
 code a besoin de la nouvelle base, et chaque envoi sur `main` déploie le site.
 

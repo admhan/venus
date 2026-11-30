@@ -4,7 +4,7 @@
 l'installation, puis vous retire.** Personne n'échange de mot de passe ni de clé secrète par
 message.
 
-À faire ensuite : [mise-en-production.md](mise-en-production.md), qui détaille les réglages.
+À faire ensuite : [guide-installation.md](guide-installation.md), pas à pas sur de nouveaux comptes.
 
 ## Avant de commencer
 
