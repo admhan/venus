@@ -1,5 +1,8 @@
 # Guide d'installation : ce que vous faites vous-même
 
+Tout se fait sur Mac, dans **l'application Claude (onglet Code)** et dans le navigateur.
+**Vous n'avez pas à utiliser le Terminal.**
+
 Claude installe le plus possible à partir du [prompt](prompt-installation-claude.md). Ce guide
 couvre ce qu'il ne peut pas ou ne doit pas faire : comptes, paiements, clés secrètes, domaine.
 La personne qui vous accompagne peut suivre en partage d'écran, mais **c'est vous qui saisissez
@@ -26,8 +29,8 @@ codes de secours dans un gestionnaire de mots de passe.
       Stripe vérifie votre activité.
 - [ ] **Google AI Studio** (rédaction des avis par Gemini)
 - [ ] **OVH** (le domaine `getstarnote.com` y est enregistré)
-- [ ] Un abonnement **Claude** compatible avec Claude Code (Pro, Max, Team ou Enterprise), ou un
-      compte Claude Console avec des crédits
+- [ ] Un abonnement **Claude** donnant accès à l'onglet Code (Pro, Max, Ultra, Team ou
+      Enterprise ; l'offre gratuite n'est pas citée)
 
 ### B. Devenir propriétaire du code
 
@@ -50,72 +53,51 @@ introuvable. Dans le compte OVH qui le détient, ou dans ses e-mails (spams comp
 demande en attente, souvent la validation de l'adresse du titulaire ; sinon ouvrez un ticket au
 support OVH. Le changement de titulaire à votre nom se fait ensuite (partie 6).
 
-### D. Préparer le Mac
+### D. Installer les applications
 
-Ouvrez l'application **Terminal** et exécutez chaque commande séparément.
-
-Outils de base (inclut Git) :
-
-```bash
-xcode-select --install
-```
-
-Installez ensuite **Node.js**, version LTS, depuis <https://nodejs.org>.
-
-Claude Code :
-
-```bash
-curl -fsSL https://claude.ai/install.sh | bash
-```
-
-Fermez puis rouvrez le Terminal. Récupérez le projet (remplacez `VOTRE-COMPTE`) :
-
-```bash
-git clone https://github.com/VOTRE-COMPTE/venus.git
-```
-
-```bash
-cd venus
-```
-
-> La version à publier est sur `main`, la branche ouverte par défaut.
-> Si le dépôt est privé, GitHub demandera de vous identifier.
+1. **Claude** : [télécharger pour Mac](https://claude.ai/claude-code/desktop-download?platform=mac),
+   ouvrez le fichier, installez, puis lancez Claude depuis le dossier Applications et
+   connectez-vous. Cliquez sur l'onglet **Code**.
+2. **Node.js** : sur <https://nodejs.org>, téléchargez l'installateur macOS de la version **LTS**
+   et suivez les écrans. Claude en a besoin pour tester le site. Relancez ensuite Claude.
+3. **Git** : la plupart des Mac l'ont déjà. Si macOS propose d'installer les « outils de
+   développement en ligne de commande », acceptez.
 
 ### E. Brancher les connecteurs
 
-Toujours dans le dossier `venus` :
+Dans l'application Claude, cliquez sur **+** à côté de la zone de message, puis
+**Connectors → Browse connectors** (ou **Add connectors**). Ajoutez ces quatre services et
+connectez-vous dans le navigateur avec **vos** comptes :
 
-```bash
-claude mcp add --transport http supabase "https://mcp.supabase.com/mcp"
-```
+| Connecteur | Adresse, si l'application la demande pour un connecteur personnalisé |
+|---|---|
+| Supabase | `https://mcp.supabase.com/mcp` |
+| Vercel | `https://mcp.vercel.com` |
+| Stripe (environnement de **test**) | `https://mcp.stripe.com/` |
+| Resend | `https://mcp.resend.com/mcp` |
 
-```bash
-claude mcp add --transport http vercel https://mcp.vercel.com
-```
+Si un service n'est pas dans la liste, ajoutez un
+[connecteur personnalisé](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)
+avec son adresse. Les libellés peuvent varier ; la gestion se trouve dans **Customize →
+Connectors** (ou **Plugins**). Si un connecteur refuse de se brancher, Claude peut vous guider
+dans le site du service à la place.
 
-```bash
-claude mcp add --transport http stripe https://mcp.stripe.com/
-```
-
-```bash
-claude plugin install resend@claude-plugins-official
-```
-
-Lancez Claude :
-
-```bash
-claude
-```
-
-Tapez `/mcp`, puis choisissez chaque connecteur et connectez-vous dans le navigateur, avec
-**vos** comptes. Pour Stripe, autorisez l'environnement de **test**.
-
-Gardez les demandes d'autorisation de Claude activées : lisez chacune avant de l'accepter.
+Vérifiez que seuls **vos** comptes sont connectés.
 
 ## Partie 2 — Lancer Claude
 
-Copiez le bloc du [prompt](prompt-installation-claude.md) dans la conversation. Claude vous
-renverra vers la partie 3 au bon moment.
+1. Dans le Finder, créez un dossier vide nommé `starnote`, par exemple dans Documents.
+2. Dans Claude, onglet **Code**, démarrez une nouvelle session (**+ New**). Choisissez
+   l'environnement **Local**, puis le dossier avec **Open folder…**.
+3. Dans le sélecteur de mode, sous la zone de message, choisissez **Manual** : Claude demande
+   alors votre accord avant de modifier un fichier ou de lancer une commande. Lisez chaque
+   demande. N'utilisez pas **Bypass permissions**.
+4. Ouvrez le [prompt](prompt-installation-claude.md), copiez tout le bloc avec le bouton de
+   copie, collez-le et envoyez.
+
+Claude récupère lui-même le projet et exécute les commandes nécessaires. Il vous renvoie vers la
+partie 3 au bon moment. Pour reprendre un autre jour, rouvrez la même session, ou démarrez-en une
+sur le même dossier avec la phrase donnée en haut du prompt.
 
 ## Partie 3 — Les réglages à faire à la main
 
@@ -146,12 +128,8 @@ Pour **Production**, avec l'option **Sensitive** :
 | `STRIPE_WEBHOOK_SECRET` | Obtenu au point C (`whsec_…`) |
 | `CRON_SECRET` | Une longue valeur aléatoire (commande ci-dessous) |
 
-Pour créer la valeur de `CRON_SECRET` et la copier sans l'afficher, dans le Terminal (pas dans
-Claude), puis la coller dans Vercel :
-
-```bash
-openssl rand -hex 32 | tr -d '\n' | pbcopy
-```
+Pour `CRON_SECRET`, créez dans votre gestionnaire de mots de passe un mot de passe d'au moins
+32 caractères, **lettres et chiffres uniquement**, puis copiez-le dans Vercel.
 
 Dans Gemini, vérifiez les conditions de traitement des données de l'offre choisie avant de
 recevoir de vrais clients.
@@ -221,9 +199,8 @@ puis remboursez-le et annulez l'abonnement correspondant dans Stripe.
       technique et facturation. Suivez l'aide OVH et gardez les mêmes réglages DNS.
 - [ ] Chaque service est à votre nom et payé avec votre moyen de paiement.
 - [ ] Retirez les accès que vous ne voulez pas conserver, y compris dans `ADMIN_EMAILS`.
-- [ ] Débranchez les connecteurs dont vous n'avez plus besoin (`claude mcp remove supabase`,
-      `claude mcp remove vercel`, `claude mcp remove stripe` ; pour Resend :
-      `claude plugin uninstall resend`).
+- [ ] Débranchez les connecteurs dont vous n'avez plus besoin : dans Claude,
+      **Customize → Connectors** (ou **Plugins**).
 - [ ] L'ancien développeur supprime ses anciens projets et clés **seulement après** quelques jours
       de bon fonctionnement.
 - [ ] Faites signer une **cession écrite des droits sur le code**, précisant les droits cédés, et
@@ -232,8 +209,8 @@ puis remboursez-le et annulez l'abonnement correspondant dans Stripe.
 Utilisation quotidienne du site : [tutoriel administrateur](tutoriel-administrateur.md).
 
 ## Sources
-- [Installer Claude Code](https://code.claude.com/docs/en/quickstart)
-- [Connecteurs dans Claude Code](https://code.claude.com/docs/en/mcp)
+- [Application Claude sur Mac](https://code.claude.com/docs/en/desktop-quickstart)
+- [Application Claude : réglages détaillés](https://code.claude.com/docs/en/desktop)
 - [Connecteur Supabase](https://supabase.com/docs/guides/getting-started/mcp)
 - [Connecteur Vercel](https://vercel.com/docs/agent-resources/vercel-mcp)
 - [Connecteur Stripe](https://docs.stripe.com/mcp)

@@ -1,20 +1,26 @@
 # Prompt d'installation pour Claude Code
 
-À utiliser sur le Mac de la propriétaire du site, **après la partie 1 du
-[guide](guide-installation.md)**. Lancez `claude` dans le dossier du projet, puis copiez tout le
-bloc ci-dessous.
+À utiliser dans **l'application Claude sur Mac, onglet Code**, après la partie 1 du
+[guide](guide-installation.md). Suivez la partie 2 du guide (dossier vide, environnement Local,
+mode **Manual**), puis copiez tout le bloc ci-dessous. Aucun Terminal n'est nécessaire.
 
-Pour reprendre plus tard, relancez `claude` et écrivez :
+Pour reprendre plus tard, dans une session ouverte sur le même dossier, écrivez :
 `Lis docs/prompt-installation-claude.md et suivi-installation.local.md, puis reprends où tu en étais.`
 
 ````text
 Tu installes le site Starnote (ce dépôt) sur MES comptes : GitHub, Supabase, Vercel, Resend,
-Stripe et Google AI Studio. Je ne suis pas développeuse ou développeur. Fais toi-même tout ce que
+Stripe et Google AI Studio. Je ne suis pas développeuse ou développeur. J'utilise l'application
+Claude sur Mac. Ne me demande jamais d'ouvrir le Terminal ni de taper une commande : exécute
+toi-même les commandes nécessaires, après autorisation. Fais toi-même tout ce que
 tes outils permettent. Ne me demande d'agir que lorsque c'est indispensable, une action à la fois,
 avec les clics exacts, en français simple.
 
 AVANT DE COMMENCER
-- Lis AGENTS.md, README.md, docs/guide-installation.md, docs/mise-en-production.md et .env.example.
+- Si ce dossier est vide, demande-moi le nom de mon compte GitHub, puis récupère ici même le
+  dépôt https://github.com/MON-COMPTE/venus (git clone, dans le dossier courant). S'il n'est pas
+  vide et ne contient pas ce projet, arrête-toi. Si git manque ou si le dépôt demande une
+  connexion, guide-moi par des écrans, sans Terminal et sans me demander de clé.
+- Lis ensuite AGENTS.md, README.md, docs/guide-installation.md, docs/mise-en-production.md et .env.example.
 - La version à publier est celle de la branche main.
 - Tiens le fichier suivi-installation.local.md : étapes faites, vérifications obtenues, ce qui
   reste. N'y écris aucun mot de passe ni aucune clé. Il n'est pas envoyé sur GitHub.
@@ -42,12 +48,14 @@ RÈGLES ABSOLUES
 ÉTAPES (dans l'ordre, avec une vérification après chacune)
 
 0. État des lieux
-   - Vérifie : branche main à jour, node 20.9 ou plus, puis « npm ci », « npm test » et
+   - Vérifie : branche main à jour, node 20.9 ou plus (sinon, fais-moi l'installer depuis
+     nodejs.org avec l'installateur macOS), puis « npm ci », « npm test » et
      « npm run build ». En cas d'échec, arrête-toi et explique.
    - « git remote -v » : le dépôt doit appartenir à MON compte GitHub. S'il appartient à
      quelqu'un d'autre, arrête-toi : le transfert (guide, partie 1) n'est pas fait.
-   - Vérifie que les connecteurs supabase, vercel, stripe et resend répondent. Pour un connecteur
-     absent, aide-moi à le connecter.
+   - Vérifie que les connecteurs Supabase, Vercel, Stripe et Resend répondent. Pour un connecteur
+     absent, aide-moi à le brancher dans l'application (guide, partie 1, point E). S'il reste
+     indisponible, guide-moi sur le site du service.
 
 1. Base de données (connecteur Supabase)
    - Après confirmation de l'organisation et du coût, crée le projet « starnote » en région
