@@ -2,60 +2,70 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateReview } from "@/lib/ai/generateReview";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isSupabaseConfigured } from "@/lib/supabase/is-configured";
+import { demo } from "@/lib/demos";
+import { chargerEtablissementPublic } from "@/lib/etablissement-public";
+import { lireNote, transcription } from "@/lib/parcours/moteur";
+import { tropDeRequetes } from "@/lib/limite";
 
+// Le navigateur n'envoie que des réponses : les questions et le nom de
+// l'établissement sont relus côté serveur, l'IA ne peut donc pas être détournée.
 const bodySchema = z.object({
-  entrepriseId: z.string(),
-  entrepriseNom: z.string(),
-  langue: z.string().default("fr"),
-  noteInterne: z.number().int().min(1).max(5),
-  questions: z.array(
-    z.object({
-      id: z.string(),
-      texte: z.string(),
-      type: z.enum(["choix_unique", "choix_multiple", "texte_libre", "note"]),
-    })
-  ),
-  reponses: z.record(z.string(), z.union([z.string(), z.array(z.string())])),
+  slug: z.string().max(80).optional(),
+  demo: z.string().max(40).optional(),
+  langue: z.enum(["fr", "en"]),
+  reponses: z
+    .record(
+      z.string().max(80),
+      z.object({
+        ids: z.array(z.string().max(80)).max(20).optional(),
+        autre: z.string().max(300).optional(),
+        texte: z.string().max(1000).optional(),
+      })
+    )
+    .refine((r) => Object.keys(r).length <= 60),
 });
 
 export async function POST(request: Request) {
-  const parsed = bodySchema.safeParse(await request.json());
+  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "invalidRequest" }, { status: 400 });
+  const { slug, langue, reponses } = parsed.data;
 
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
+  const estDemo = Boolean(parsed.data.demo);
+  if (tropDeRequetes(request, estDemo ? "demo" : `avis:${slug}`, estDemo ? 40 : 60)) {
+    return NextResponse.json({ error: "rateLimit" }, { status: 429 });
   }
 
-  const { entrepriseId, entrepriseNom, langue, noteInterne, questions, reponses } = parsed.data;
+  const reel = estDemo ? null : await chargerEtablissementPublic(slug ?? "");
+  const etablissement = estDemo ? demo(parsed.data.demo!) : reel;
+  const note = lireNote(reponses);
+  if (!etablissement || note === null) {
+    return NextResponse.json({ error: "invalidRequest" }, { status: 400 });
+  }
 
-  const avisGenere = await generateReview({
-    entrepriseNom,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    questions: questions as any,
-    reponses,
+  const avis = await generateReview({
+    entrepriseNom: etablissement.nom[langue],
+    lignes: transcription(etablissement.parcours, reponses, langue),
+    note,
     langue,
   });
 
-  let sessionId = "demo";
-
-  if (isSupabaseConfigured() && entrepriseId !== "demo") {
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
+  let sessionId: string | null = null;
+  if (reel) {
+    const { data, error } = await createAdminClient()
       .from("avis_sessions")
       .insert({
-        entreprise_id: entrepriseId,
+        entreprise_id: reel.id,
         langue,
-        reponses,
-        note_interne: noteInterne,
-        avis_genere: avisGenere,
+        reponses: { chemin: transcription(reel.parcours, reponses, langue), brut: reponses },
+        note_interne: note,
+        avis_genere: avis,
         statut: "avis_genere",
       })
       .select("id")
       .single();
-
     if (error) console.error("avis/generate: insertion session échouée", error.message);
-    if (data) sessionId = data.id;
+    sessionId = data?.id ?? null;
   }
 
-  return NextResponse.json({ sessionId, avis: avisGenere });
+  return NextResponse.json({ sessionId, avis });
 }

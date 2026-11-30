@@ -3,7 +3,7 @@
 
 create extension if not exists "pgcrypto";
 
--- Une entreprise cliente de Venus (ex: Finest Lash Studio)
+-- Un établissement client
 create table entreprises (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users (id) on delete set null,

@@ -1,216 +1,211 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { slugifier } from "@/lib/slug";
-import { createClient } from "@/lib/supabase/client";
-import { getDict, localizedHref, type Locale } from "@/lib/i18n";
+import { lienAvisValide } from "@/lib/google-lien";
+import { CATEGORIES, categorieParId, type IdCategorie } from "@/content/categories";
+import { formaterPrix, getDict, localizedHref, type Locale } from "@/lib/i18n";
+import { aide, boutonPrincipal, carte, champ, libelle } from "@/components/ui";
+import { ChampsFacturation, FACTURATION_VIDE } from "@/components/inscription/ChampsFacturation";
+import { Acceptation } from "@/components/inscription/Acceptation";
+import { ConfirmationEmail } from "@/components/inscription/ConfirmationEmail";
 
-type Periodicite = "mensuel" | "annuel";
-
-export function FormulaireInscription({ locale }: { locale: Locale }) {
-  return (
-    <Suspense>
-      <Formulaire locale={locale} />
-    </Suspense>
-  );
-}
-
-function Formulaire({ locale }: { locale: Locale }) {
-  const dict = getDict(locale).inscription;
-  const searchParams = useSearchParams();
-  const periodiciteInitiale: Periodicite =
-    searchParams.get("periodicite") === "annuel" ? "annuel" : "mensuel";
-
+export function FormulaireInscription({
+  locale,
+  categorieInitiale,
+  parrain,
+  prix,
+  tvaActive,
+}: {
+  locale: Locale;
+  categorieInitiale: IdCategorie;
+  parrain?: string;
+  prix: Record<IdCategorie, number>;
+  tvaActive: boolean;
+}) {
+  const complet = getDict(locale);
+  const dict = complet.inscription;
   const [nom, setNom] = useState("");
+  const [categorie, setCategorie] = useState<IdCategorie>(categorieInitiale);
+  const [prestations, setPrestations] = useState<string[]>([]);
   const [slugManuel, setSlugManuel] = useState<string | null>(null);
+  const [googleReviewUrl, setGoogleReviewUrl] = useState("");
+  const [lienTouche, setLienTouche] = useState(false);
   const [email, setEmail] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
-  const [googleReviewUrl, setGoogleReviewUrl] = useState("");
-  const [periodicite, setPeriodicite] = useState<Periodicite>(periodiciteInitiale);
-  const [disponible, setDisponible] = useState<boolean | null>(null);
+  const [facturation, setFacturation] = useState(FACTURATION_VIDE);
+  const [cgv, setCgv] = useState(false);
+  const [verification, setVerification] = useState<{ slug: string; disponible: boolean } | null>(null);
   const [chargement, setChargement] = useState(false);
-  const [erreur, setErreur] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<keyof typeof complet.errors | null>(null);
+  const [confirmation, setConfirmation] = useState(false);
 
   const slug = slugManuel ?? slugifier(nom);
+  const disponible = verification?.slug === slug ? verification.disponible : null;
+  const lienInvalide = lienTouche && !lienAvisValide(googleReviewUrl);
 
   useEffect(() => {
     if (!slug) return;
-    const timeout = setTimeout(() => {
+    const attente = setTimeout(() => {
       fetch(`/api/slug-disponible?slug=${encodeURIComponent(slug)}`)
         .then((res) => res.json())
-        .then((data) => setDisponible(data.disponible))
-        .catch(() => setDisponible(null));
+        .then((data) => typeof data.disponible === "boolean" && setVerification({ slug, disponible: data.disponible }))
+        .catch(() => {});
     }, 400);
-    return () => clearTimeout(timeout);
+    return () => clearTimeout(attente);
   }, [slug]);
 
-  async function demarrerPaiement(e: React.FormEvent) {
+  async function envoyer(e: React.FormEvent) {
     e.preventDefault();
-    setChargement(true);
     setErreur(null);
-
-    const supabase = createClient();
-    const { data: inscriptionAuth, error: erreurAuth } = await supabase.auth.signUp({
-      email,
-      password: motDePasse,
-      options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-          localizedHref(locale, "/dashboard")
-        )}`,
-      },
-    });
-
-    if (erreurAuth || !inscriptionAuth.user) {
-      setErreur(
-        erreurAuth?.message === "User already registered"
-          ? dict.errorAccountExists
-          : erreurAuth?.message || dict.errorGenericAccount
-      );
-      setChargement(false);
+    if (!lienAvisValide(googleReviewUrl)) {
+      setLienTouche(true);
+      setErreur("googleLink");
       return;
     }
-
+    if (!prestations.length) {
+      setErreur("invalidRequest");
+      return;
+    }
+    setChargement(true);
     try {
-      const res = await fetch("/api/stripe/checkout", {
+      const res = await fetch("/api/inscription", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          nom,
-          slug,
-          email,
-          periodicite,
-          googleReviewUrl,
-          userId: inscriptionAuth.user.id,
-          locale,
+          nom, slug, categorie, prestations, googleReviewUrl: googleReviewUrl.trim(), email, motDePasse,
+          facturation: { ...facturation, email_facturation: facturation.email_facturation || email },
+          cgv, locale, parrain,
         }),
       });
       const data = await res.json();
-
-      if (!res.ok) {
-        setErreur(data.error || dict.errorGeneric);
-        setChargement(false);
-        return;
-      }
-
-      window.location.href = data.url;
+      if (!res.ok) setErreur(data.error in complet.errors ? data.error : "generic");
+      else if (data.confirmationRequise) setConfirmation(true);
+      else window.location.href = localizedHref(locale, `/paiement/${data.jeton}`);
     } catch {
-      setErreur(dict.errorPaymentServer);
-      setChargement(false);
+      setErreur("unavailable");
     }
+    setChargement(false);
+  }
+
+  if (confirmation) {
+    return (
+      <div className="mx-auto w-full max-w-md px-4 py-20">
+        <ConfirmationEmail email={email} locale={locale} />
+      </div>
+    );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-16">
-      <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm">
-        <h1 className="text-xl font-bold text-nuit">{dict.title}</h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          {periodicite === "annuel" ? `${dict.priceYearly}${dict.perYear}` : `${dict.priceMonthly}${dict.perMonth}`}{" "}
-          {dict.priceNote}
-        </p>
+    <div className="mx-auto w-full max-w-xl px-4 py-10">
+      <h1 className="text-2xl font-bold text-nuit">{dict.title}</h1>
+      <p className="mt-1 text-sm text-zinc-500">{dict.subtitle}</p>
+      <p className="mt-2 text-sm font-semibold text-nuit">
+        {formaterPrix(prix[categorie], locale)} {complet.pricing.perYear} ·{" "}
+        <span className="font-normal text-zinc-500">{tvaActive ? complet.pricing.vatExcluded : complet.pricing.vatFranchise}</span>
+      </p>
 
-        <div className="mt-4 flex rounded-full border border-zinc-200 bg-zinc-100 p-1 text-sm font-medium">
-          <button
-            type="button"
-            onClick={() => setPeriodicite("mensuel")}
-            className={`flex-1 rounded-full py-2 transition-colors ${
-              periodicite === "mensuel" ? "bg-white text-nuit shadow-sm" : "text-zinc-500"
-            }`}
-          >
-            {dict.monthlyLabel}
-          </button>
-          <button
-            type="button"
-            onClick={() => setPeriodicite("annuel")}
-            className={`flex-1 rounded-full py-2 transition-colors ${
-              periodicite === "annuel" ? "bg-white text-nuit shadow-sm" : "text-zinc-500"
-            }`}
-          >
-            {dict.yearlyLabel}
-          </button>
-        </div>
-
-        <form onSubmit={demarrerPaiement} className="mt-6 space-y-4">
+      <form onSubmit={envoyer} className="mt-6 space-y-5">
+        <fieldset className={`${carte} min-w-0 space-y-4`}>
+          <legend className="px-1 text-sm font-semibold text-nuit">{dict.sectionBusiness}</legend>
+          <label className="block">
+            <span className={libelle}>{dict.nomLabel}</span>
+            <input required value={nom} onChange={(e) => setNom(e.target.value)} className={champ} />
+          </label>
+          <label className="block">
+            <span className={libelle}>{dict.categoryLabel}</span>
+            <select
+              value={categorie}
+              onChange={(e) => {
+                setCategorie(e.target.value as IdCategorie);
+                setPrestations([]);
+              }}
+              className={champ}
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nom[locale]}
+                </option>
+              ))}
+            </select>
+          </label>
           <div>
-            <label className="text-sm font-medium text-zinc-700">{dict.nomLabel}</label>
-            <input
-              required
-              value={nom}
-              onChange={(e) => setNom(e.target.value)}
-              placeholder={dict.nomPlaceholder}
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 px-4 py-2.5 text-sm focus:border-zinc-400 focus:outline-none"
-            />
+            <p className={libelle}>{dict.servicesLabel}</p>
+            <p className={aide}>{dict.servicesHelp}</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {categorieParId(categorie).modele.prestations.map((p) => (
+                <label key={p.id} className="flex min-h-11 items-center gap-3 rounded-xl border border-zinc-200 px-3 py-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={prestations.includes(p.id)}
+                    onChange={(e) => setPrestations((avant) => (e.target.checked ? [...avant, p.id] : avant.filter((i) => i !== p.id)))}
+                    className="h-5 w-5 shrink-0"
+                  />
+                  {p.label[locale]}
+                </label>
+              ))}
+            </div>
           </div>
-
-          <div>
-            <label className="text-sm font-medium text-zinc-700">{dict.googleUrlLabel}</label>
+          <label className="block">
+            <span className={libelle}>{dict.googleUrlLabel}</span>
             <input
               required
+              inputMode="url"
               value={googleReviewUrl}
               onChange={(e) => setGoogleReviewUrl(e.target.value)}
+              onBlur={() => setLienTouche(Boolean(googleReviewUrl))}
               placeholder={dict.googleUrlPlaceholder}
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 px-4 py-2.5 text-sm focus:border-zinc-400 focus:outline-none"
+              aria-invalid={lienInvalide}
+              className={champ}
             />
-            <p className="mt-1 text-xs text-zinc-400">{dict.googleUrlHelp}</p>
-          </div>
-
+            <span className={`${aide} block`}>{dict.googleUrlHelp}</span>
+            {lienInvalide && <span className="mt-1 block text-sm text-red-600">{complet.errors.googleLink}</span>}
+          </label>
           <div>
-            <label className="text-sm font-medium text-zinc-700">{dict.slugLabel}</label>
-            <div className="mt-1.5 flex items-center rounded-xl border border-zinc-200 px-4 py-2.5 text-sm">
-              <span className="text-zinc-400">{dict.slugDomain}</span>
-              <input
-                required
-                value={slug}
-                onChange={(e) => setSlugManuel(slugifier(e.target.value))}
-                className="flex-1 outline-none"
-              />
+            <label htmlFor="slug" className={libelle}>
+              {dict.slugLabel}
+            </label>
+            <div className="mt-1.5 flex items-center rounded-xl border border-zinc-200 px-4 py-2.5 text-base sm:text-sm">
+              <span className="text-zinc-400">getstarnote.com/</span>
+              <input id="slug" required value={slug} onChange={(e) => setSlugManuel(slugifier(e.target.value))} className="min-w-0 flex-1 outline-none" />
             </div>
-            {slug && disponible === false && (
-              <p className="mt-1 text-xs text-red-600">{dict.slugTaken}</p>
-            )}
-            {slug && disponible === true && (
-              <p className="mt-1 text-xs text-emerald-600">{dict.slugAvailable}</p>
-            )}
+            {slug && disponible === false && <p className="mt-1 text-xs text-red-600">{dict.slugTaken}</p>}
+            {slug && disponible === true && <p className="mt-1 text-xs text-emerald-600">{dict.slugAvailable}</p>}
           </div>
+        </fieldset>
 
-          <div>
-            <label className="text-sm font-medium text-zinc-700">{dict.emailLabel}</label>
-            <input
-              required
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={dict.emailPlaceholder}
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 px-4 py-2.5 text-sm focus:border-zinc-400 focus:outline-none"
-            />
-            <p className="mt-1 text-xs text-zinc-400">{dict.emailHelp}</p>
-          </div>
+        <fieldset className={`${carte} min-w-0 space-y-4`}>
+          <legend className="px-1 text-sm font-semibold text-nuit">{dict.sectionAccount}</legend>
+          <label className="block">
+            <span className={libelle}>{dict.emailLabel}</span>
+            <input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={dict.emailPlaceholder} className={champ} />
+          </label>
+          <label className="block">
+            <span className={libelle}>{dict.passwordLabel}</span>
+            <input required type="password" minLength={8} autoComplete="new-password" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} placeholder={dict.passwordPlaceholder} className={champ} />
+          </label>
+        </fieldset>
 
-          <div>
-            <label className="text-sm font-medium text-zinc-700">{dict.passwordLabel}</label>
-            <input
-              required
-              type="password"
-              minLength={8}
-              value={motDePasse}
-              onChange={(e) => setMotDePasse(e.target.value)}
-              placeholder={dict.passwordPlaceholder}
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 px-4 py-2.5 text-sm focus:border-zinc-400 focus:outline-none"
-            />
-            <p className="mt-1 text-xs text-zinc-400">{dict.passwordHelp}</p>
-          </div>
+        <fieldset className={`${carte} min-w-0`}>
+          <legend className="px-1 text-sm font-semibold text-nuit">{dict.sectionBilling}</legend>
+          {/* L'e-mail de facturation reprend celui du compte tant qu'il n'est pas modifié. */}
+          <ChampsFacturation
+            locale={locale}
+            valeur={{ ...facturation, email_facturation: facturation.email_facturation || email }}
+            onChange={setFacturation}
+          />
+        </fieldset>
 
-          {erreur && <p className="text-sm text-red-600">{erreur}</p>}
-
-          <button
-            type="submit"
-            disabled={chargement || disponible === false}
-            className="flex h-12 w-full items-center justify-center rounded-full bg-nuit text-sm font-semibold text-white disabled:opacity-50"
-          >
-            {chargement ? dict.submitLoading : dict.submit}
-          </button>
-        </form>
-      </div>
+        <Acceptation valeur={cgv} onChange={setCgv} locale={locale} />
+        {erreur && (
+          <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+            {complet.errors[erreur]}
+          </p>
+        )}
+        <button type="submit" disabled={chargement || disponible === false} className={`${boutonPrincipal} h-12 w-full`}>
+          {chargement ? dict.submitLoading : dict.submit}
+        </button>
+      </form>
     </div>
   );
 }

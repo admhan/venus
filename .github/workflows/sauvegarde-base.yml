@@ -1,0 +1,44 @@
+name: Sauvegarde de la base
+
+# Chaque nuit : export complet de la base, chiffré, conservé 30 jours dans GitHub.
+# Secrets à créer (GitHub → Settings → Secrets and variables → Actions) :
+#   SUPABASE_DB_URL    : chaîne de connexion « Session pooler » du projet Supabase
+#   BACKUP_PASSPHRASE  : longue phrase secrète, à conserver hors de GitHub
+on:
+  schedule:
+    - cron: "15 2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sauvegarde:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Vérifier la configuration
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASSE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          test -n "$DB" || { echo "::error::Secret SUPABASE_DB_URL manquant"; exit 1; }
+          test -n "$PASSE" || { echo "::error::Secret BACKUP_PASSPHRASE manquant"; exit 1; }
+
+      - name: Exporter, vérifier et chiffrer
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASSE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          # pg_dump doit être au moins de la même version majeure que le serveur (17).
+          docker run --rm -e DB postgres:17 sh -c 'pg_dump "$DB" --format=custom --no-owner --schema=public --schema=auth' > base.dump
+          docker run --rm -i postgres:17 pg_restore --list < base.dump > /dev/null
+          gpg --batch --pinentry-mode loopback --passphrase "$PASSE" --symmetric --cipher-algo AES256 -o "base-$(date +%F).dump.gpg" base.dump
+          rm base.dump
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sauvegarde-base
+          path: base-*.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

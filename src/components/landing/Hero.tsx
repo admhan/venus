@@ -6,7 +6,7 @@ export function Hero({ locale }: { locale: Locale }) {
 
   return (
     <section className="relative overflow-hidden bg-gradient-to-b from-glacier via-white to-white">
-      <div className="mx-auto grid max-w-6xl gap-16 px-6 py-24 lg:grid-cols-2 lg:items-center lg:py-32">
+      <div className="mx-auto grid max-w-6xl gap-16 px-6 py-16 lg:grid-cols-2 lg:items-center lg:py-32">
         <div>
           <span className="inline-flex items-center rounded-full bg-glacier px-3 py-1 text-xs font-semibold text-signal">
             {dict.badge}
@@ -22,12 +22,12 @@ export function Hero({ locale }: { locale: Locale }) {
             >
               {dict.ctaPrimary}
             </Link>
-            <a
-              href="#comment-ca-marche"
+            <Link
+              href={localizedHref(locale, "/demo")}
               className="flex h-12 items-center justify-center rounded-full border border-zinc-200 px-8 text-sm font-semibold text-zinc-700 transition-colors hover:border-zinc-300 hover:bg-zinc-50"
             >
               {dict.ctaSecondary}
-            </a>
+            </Link>
           </div>
           <p className="mt-6 text-xs text-zinc-400">{dict.note}</p>
         </div>
@@ -51,10 +51,6 @@ export function Hero({ locale }: { locale: Locale }) {
                 {dict.cardNext}
               </div>
             </div>
-          </div>
-          <div className="absolute -bottom-6 -left-6 rounded-2xl border border-zinc-200 bg-white px-5 py-4 shadow-lg">
-            <p className="text-xs text-zinc-400">{dict.cardGeneratedLabel}</p>
-            <p className="text-2xl font-semibold text-nuit">{dict.cardGeneratedTime}</p>
           </div>
         </div>
       </div>

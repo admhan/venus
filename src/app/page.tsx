@@ -1,23 +1,22 @@
-import { Nav } from "@/components/landing/Nav";
+import { PagePublique } from "@/components/legal/PagePublique";
 import { Hero } from "@/components/landing/Hero";
+import { Activites } from "@/components/landing/Activites";
 import { HowItWorks } from "@/components/landing/HowItWorks";
 import { Trust } from "@/components/landing/Trust";
-import { Pricing } from "@/components/landing/Pricing";
+import { Tarifs } from "@/components/landing/Tarifs";
 import { Faq } from "@/components/landing/Faq";
-import { Footer } from "@/components/landing/Footer";
+import { getRequestLocale } from "@/lib/i18n-server";
 
-export default function Home() {
+export default async function Accueil() {
+  const locale = await getRequestLocale();
   return (
-    <div className="flex flex-1 flex-col">
-      <Nav locale="fr" />
-      <main className="flex-1">
-        <Hero locale="fr" />
-        <HowItWorks locale="fr" />
-        <Trust locale="fr" />
-        <Pricing locale="fr" />
-        <Faq locale="fr" />
-      </main>
-      <Footer locale="fr" />
-    </div>
+    <PagePublique locale={locale} chemin="/">
+      <Hero locale={locale} />
+      <Activites locale={locale} />
+      <HowItWorks locale={locale} />
+      <Trust locale={locale} />
+      <Tarifs locale={locale} />
+      <Faq locale={locale} />
+    </PagePublique>
   );
 }

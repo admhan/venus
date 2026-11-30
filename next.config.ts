@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  experimental: {
+    // Envoi des logos (1 Mo maximum, contrôlé côté serveur).
+    serverActions: { bodySizeLimit: "2mb" },
+  },
 };
 
 export default nextConfig;

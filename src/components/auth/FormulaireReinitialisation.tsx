@@ -7,6 +7,7 @@ import { getDict, localizedHref, type Locale } from "@/lib/i18n";
 
 export function FormulaireReinitialisation({ locale }: { locale: Locale }) {
   const dict = getDict(locale).resetPassword;
+  const erreurs = getDict(locale).errors;
   const router = useRouter();
   const [motDePasse, setMotDePasse] = useState("");
   const [enregistre, setEnregistre] = useState(false);
@@ -23,11 +24,11 @@ export function FormulaireReinitialisation({ locale }: { locale: Locale }) {
 
     setChargement(false);
     if (error) {
-      setErreur(error.message);
+      setErreur(error.code === "weak_password" || error.code === "same_password" ? erreurs.password : erreurs.unavailable);
       return;
     }
     setEnregistre(true);
-    setTimeout(() => router.push(localizedHref(locale, "/dashboard")), 1500);
+    setTimeout(() => router.push(localizedHref(locale, "/espace")), 1500);
   }
 
   return (
@@ -47,7 +48,7 @@ export function FormulaireReinitialisation({ locale }: { locale: Locale }) {
               value={motDePasse}
               onChange={(e) => setMotDePasse(e.target.value)}
               placeholder={dict.passwordPlaceholder}
-              className="w-full rounded-xl border border-zinc-200 px-4 py-3 text-sm focus:border-zinc-400 focus:outline-none"
+              className="w-full rounded-xl border border-zinc-200 px-4 py-3 text-base focus:border-zinc-400 focus:outline-none"
             />
             {erreur && <p className="text-sm text-red-600">{erreur}</p>}
             <button

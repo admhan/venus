@@ -1,378 +1,420 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { Entreprise, Question } from "@/lib/types/db";
-
-interface QuestionnaireProps {
-  entreprise: Entreprise;
-  questions: Question[];
-}
-
-type Phase = "questions" | "chargement" | "avis" | "feedback" | "feedback_envoye" | "merci";
-type Langue = "fr" | "en";
+import { useEffect, useState } from "react";
+import { etapes, lireNote, totalEstime, ID_AUTRE } from "@/lib/parcours/moteur";
+import { texteSur } from "@/lib/couleurs";
+import type { Langue, Question, Reponse, Reponses } from "@/lib/parcours/types";
+import type { EtablissementPublic } from "@/lib/demos";
 
 const TEXTES = {
   fr: {
+    progression: (x: number, y: number) => `Question ${x} sur ${y}`,
     suivant: "Suivant →",
+    retour: "← Retour",
+    passer: "Passer",
+    terminer: "Obtenir mon avis",
     plusieursChoix: "Plusieurs choix possibles",
-    facultatif: "facultatif",
+    autre: "Autre chose",
+    precisez: "Précisez (facultatif)",
+    facultatif: "Facultatif",
     champTexte: "Votre réponse…",
-    chargement: "Génération de votre avis…",
+    chargement: "Préparation de votre avis…",
     avisTitre: "Voici votre avis, vous pouvez le modifier",
+    avisVide: "La proposition automatique est indisponible. Écrivez votre avis avec vos propres mots.",
+    avisPlaceholder: "Votre avis…",
+    reessayer: "Réessayer la proposition automatique",
     copierOuvrir: "Copier et ouvrir Google",
-    merciTitreGoogle: "Merci beaucoup !",
-    merciTexteGoogle: "Collez l'avis sur la page Google qui vient de s'ouvrir pour le publier.",
-    feedbackTitre: "Qu'est-ce qui n'a pas convenu ?",
-    feedbackSousTitre:
-      "Votre retour est envoyé directement à l'établissement pour qu'il puisse s'améliorer.",
-    feedbackPlaceholder: "Dites-nous ce qui pourrait être amélioré…",
-    envoyer: "Envoyer",
-    merciTitreFeedback: "Merci pour votre retour",
-    merciTexteFeedback: "L'établissement en a été informé directement.",
-    note1: "Pas du tout",
-    note5: "Avec plaisir",
+    copie: "✓ Avis copié",
+    consigne: "Sur Google, collez votre avis dans la zone de texte.",
+    rouvrir: "Copier à nouveau et rouvrir Google",
+    echecCopie: "La copie automatique a échoué : sélectionnez le texte et copiez-le avant d'ouvrir Google.",
+    limite: "Trop de demandes. Patientez quelques minutes.",
+    note1: "Très déçu(e)",
+    note5: "Très satisfait(e)",
+    propulse: "propulsé par starnote",
   },
   en: {
+    progression: (x: number, y: number) => `Question ${x} of ${y}`,
     suivant: "Next →",
+    retour: "← Back",
+    passer: "Skip",
+    terminer: "Get my review",
     plusieursChoix: "Multiple choices possible",
-    facultatif: "optional",
+    autre: "Something else",
+    precisez: "Tell us more (optional)",
+    facultatif: "Optional",
     champTexte: "Your answer…",
-    chargement: "Generating your review…",
+    chargement: "Preparing your review…",
     avisTitre: "Here's your review, feel free to edit it",
+    avisVide: "The automatic suggestion isn't available. Please write your review in your own words.",
+    avisPlaceholder: "Your review…",
+    reessayer: "Try the automatic suggestion again",
     copierOuvrir: "Copy and open Google",
-    merciTitreGoogle: "Thank you so much!",
-    merciTexteGoogle: "Paste the review on the Google page that just opened to publish it.",
-    feedbackTitre: "What didn't go well?",
-    feedbackSousTitre: "Your feedback is sent directly to the business so they can improve.",
-    feedbackPlaceholder: "Tell us what could be improved…",
-    envoyer: "Send",
-    merciTitreFeedback: "Thanks for your feedback",
-    merciTexteFeedback: "The business has been notified directly.",
-    note1: "Not at all",
-    note5: "Gladly",
+    copie: "✓ Review copied",
+    consigne: "On Google, paste your review into the text box.",
+    rouvrir: "Copy again and reopen Google",
+    echecCopie: "Automatic copy failed: select the text and copy it before opening Google.",
+    limite: "Too many requests. Please wait a few minutes.",
+    note1: "Very disappointed",
+    note5: "Very satisfied",
+    propulse: "powered by starnote",
   },
 } as const;
 
-export function Questionnaire({ entreprise, questions }: QuestionnaireProps) {
-  const [langue, setLangue] = useState<Langue>("fr");
-  const [stepIndex, setStepIndex] = useState(0);
-  const [reponses, setReponses] = useState<Record<string, string | string[]>>({});
+type Phase = "questions" | "chargement" | "avis";
+
+async function copierTexte(texte: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texte);
+    return true;
+  } catch {
+    // Repli pour les navigateurs intégrés qui refusent l'API presse-papiers.
+    const zone = document.createElement("textarea");
+    zone.value = texte;
+    zone.style.position = "fixed";
+    zone.style.opacity = "0";
+    document.body.appendChild(zone);
+    zone.select();
+    const ok = document.execCommand("copy");
+    zone.remove();
+    return ok;
+  }
+}
+
+export function Questionnaire({
+  etablissement,
+  source,
+  langueInitiale,
+}: {
+  etablissement: EtablissementPublic;
+  source: { slug: string } | { demo: string };
+  langueInitiale: Langue;
+}) {
+  const [langue, setLangue] = useState<Langue>(langueInitiale);
+  const [index, setIndex] = useState(0);
+  const [reponses, setReponses] = useState<Reponses>({});
   const [phase, setPhase] = useState<Phase>("questions");
-  const [avisGenere, setAvisGenere] = useState("");
-  const [sessionId, setSessionId] = useState("demo");
-  const [feedbackMessage, setFeedbackMessage] = useState("");
+  const [avis, setAvis] = useState("");
+  const [iaIndisponible, setIaIndisponible] = useState(false);
+  const [erreurLimite, setErreurLimite] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [copie, setCopie] = useState<"non" | "ok" | "echec">("non");
 
   const t = TEXTES[langue];
-  const questionActuelle = questions[stepIndex];
-  const progress = questions.length ? ((stepIndex + 1) / questions.length) * 100 : 0;
+  const liste = etapes(etablissement.parcours, reponses);
+  const question = liste[Math.min(index, liste.length - 1)];
+  const total = totalEstime(etablissement.parcours, reponses);
+  const couleur = etablissement.couleur_primaire;
+  const encre = texteSur(couleur);
 
-  const noteInterne = useMemo(() => {
-    const questionNote = questions.find((q) => q.type === "note");
-    if (!questionNote) return 5;
-    const reponse = reponses[questionNote.id];
-    const valeur = Array.isArray(reponse) ? reponse[0] : reponse;
-    const n = Number(valeur);
-    return Number.isFinite(n) && n >= 1 && n <= 5 ? n : 5;
-  }, [questions, reponses]);
+  useEffect(() => {
+    document.documentElement.lang = langue;
+  }, [langue]);
 
-  async function terminerQuestionnaire(reponsesFinales: Record<string, string | string[]>) {
-    const questionNote = questions.find((q) => q.type === "note");
-    const reponseNote = questionNote ? reponsesFinales[questionNote.id] : undefined;
-    const valeurNote = Number(Array.isArray(reponseNote) ? reponseNote[0] : reponseNote);
-    const note = Number.isFinite(valeurNote) && valeurNote >= 1 && valeurNote <= 5 ? valeurNote : 5;
-
-    if (note < entreprise.seuil_note_positive) {
-      setPhase("feedback");
-      return;
-    }
-
+  async function generer(finales: Reponses) {
     setPhase("chargement");
-
+    setErreurLimite(false);
     try {
       const res = await fetch("/api/avis/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          entrepriseId: entreprise.id,
-          entrepriseNom: entreprise.nom,
-          langue,
-          noteInterne: note,
-          questions: questions.map((q) => ({ id: q.id, texte: q.texte, type: q.type })),
-          reponses: reponsesFinales,
-        }),
+        body: JSON.stringify({ ...source, langue, reponses: finales }),
       });
       const data = await res.json();
-      setAvisGenere(data.avis);
-      setSessionId(data.sessionId);
-      setPhase("avis");
+      if (res.status === 429) setErreurLimite(true);
+      setAvis(data.avis ?? "");
+      setSessionId(data.sessionId ?? null);
+      setIaIndisponible(!data.avis);
     } catch {
-      setPhase("questions");
+      setIaIndisponible(true);
+    }
+    setPhase("avis");
+  }
+
+  function repondre(reponse: Reponse | null) {
+    const suivantes = { ...reponses };
+    if (reponse) suivantes[question.id] = reponse;
+    else delete suivantes[question.id];
+    setReponses(suivantes);
+    const nouvelleListe = etapes(etablissement.parcours, suivantes);
+    if (index + 1 < nouvelleListe.length) setIndex(index + 1);
+    else if (lireNote(suivantes) !== null) generer(suivantes);
+  }
+
+  function copierEtSuivre() {
+    // Le lien s'ouvre nativement : aucun blocage de fenêtre sur mobile.
+    copierTexte(avis).then((ok) => setCopie(ok ? "ok" : "echec"));
+    if (sessionId) {
+      fetch("/api/avis/copie", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, avisFinal: avis }),
+        keepalive: true,
+      }).catch(() => {});
     }
   }
 
-  function repondreEtAvancer(valeur: string | string[]) {
-    const nouvellesReponses = { ...reponses, [questionActuelle.id]: valeur };
-    setReponses(nouvellesReponses);
-
-    if (stepIndex + 1 < questions.length) {
-      setStepIndex(stepIndex + 1);
-    } else {
-      terminerQuestionnaire(nouvellesReponses);
-    }
-  }
-
-  async function copierEtOuvrirGoogle() {
-    await navigator.clipboard.writeText(avisGenere);
-    fetch("/api/avis/copie", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId, avisFinal: avisGenere }),
-    }).catch(() => {});
-    const lienGoogle =
-      entreprise.google_review_url ||
-      `https://www.google.com/search?q=${encodeURIComponent(`avis ${entreprise.nom}`)}`;
-    window.open(lienGoogle, "_blank");
-    setPhase("merci");
-  }
-
-  async function envoyerFeedback() {
-    if (!feedbackMessage.trim()) return;
-    await fetch("/api/feedback", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        entrepriseId: entreprise.id,
-        noteInterne,
-        message: feedbackMessage,
-        langue,
-        reponses,
-      }),
-    }).catch(() => {});
-    setPhase("feedback_envoye");
-  }
+  const lienGoogle =
+    etablissement.google_review_url ||
+    `https://www.google.com/search?q=${encodeURIComponent(etablissement.nom[langue])}`;
 
   return (
-    <div className="w-full max-w-md overflow-hidden rounded-[1.75rem] border border-zinc-200 bg-white shadow-xl">
-      <div
-        className="flex items-center justify-between px-6 py-7 text-white"
-        style={{ backgroundColor: entreprise.couleur_primaire }}
+    <div className="flex w-full max-w-md flex-col overflow-hidden bg-white sm:rounded-[1.75rem] sm:border sm:border-zinc-200 sm:shadow-xl">
+      <header
+        className="flex items-center justify-between gap-3 px-5 py-5 sm:px-6"
+        style={{ backgroundColor: couleur, color: encre }}
       >
-        <p className="text-base font-medium">{entreprise.nom}</p>
-        <div className="flex gap-1 text-xs">
-          <button
-            onClick={() => setLangue("fr")}
-            className={`rounded px-2 py-1 ${langue === "fr" ? "bg-white/20" : "opacity-60"}`}
-          >
-            FR
-          </button>
-          <button
-            onClick={() => setLangue("en")}
-            className={`rounded px-2 py-1 ${langue === "en" ? "bg-white/20" : "opacity-60"}`}
-          >
-            EN
-          </button>
+        <div className="flex min-w-0 items-center gap-3">
+          {etablissement.logo_url && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={etablissement.logo_url} alt="" className="h-11 w-11 shrink-0 rounded-xl bg-white object-contain p-1" />
+          )}
+          <p className="break-words text-base font-semibold">{etablissement.nom[langue]}</p>
         </div>
-      </div>
-
-      {phase === "questions" && questionActuelle && (
-        <>
-          <div className="h-1 w-full bg-zinc-100">
-            <div
-              className="h-1 transition-all"
-              style={{ width: `${progress}%`, backgroundColor: entreprise.couleur_primaire }}
-            />
+        {phase === "questions" && (
+          <div className="flex shrink-0 gap-1 text-xs font-semibold">
+            {(["fr", "en"] as const).map((l) => (
+              <button
+                key={l}
+                onClick={() => setLangue(l)}
+                aria-pressed={langue === l}
+                className={`rounded px-2.5 py-1.5 ${langue === l ? "ring-1 ring-current" : "opacity-60"}`}
+              >
+                {l.toUpperCase()}
+              </button>
+            ))}
           </div>
-          <div className="p-6">
-            <EtapeQuestion
-              question={questionActuelle}
-              reponseActuelle={reponses[questionActuelle.id]}
-              texte={t}
-              onRepondre={repondreEtAvancer}
+        )}
+      </header>
+
+      {phase === "questions" && question && (
+        <>
+          <div
+            role="progressbar"
+            aria-valuemin={1}
+            aria-valuemax={total}
+            aria-valuenow={index + 1}
+            className="h-1.5 w-full bg-zinc-100"
+          >
+            <div className="h-full transition-all" style={{ width: `${((index + 1) / total) * 100}%`, backgroundColor: couleur }} />
+          </div>
+          <div className="p-5 sm:p-6">
+            <div className="mb-3 flex items-center justify-between text-xs text-zinc-500">
+              <span aria-live="polite">{t.progression(index + 1, total)}</span>
+              {index > 0 && (
+                <button onClick={() => setIndex(index - 1)} className="py-1 font-medium hover:text-nuit">
+                  {t.retour}
+                </button>
+              )}
+            </div>
+            <Etape
+              key={question.id}
+              question={question}
+              langue={langue}
+              initiale={reponses[question.id]}
+              couleur={couleur}
+              derniere={index + 1 === liste.length}
+              onRepondre={repondre}
             />
           </div>
         </>
       )}
 
       {phase === "chargement" && (
-        <div className="flex flex-col items-center gap-4 p-14 text-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-200 border-t-nuit" />
+        <div className="flex flex-col items-center gap-4 p-14 text-center" role="status">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-200" style={{ borderTopColor: couleur }} />
           <p className="text-sm text-zinc-500">{t.chargement}</p>
         </div>
       )}
 
       {phase === "avis" && (
-        <div className="p-6">
-          <p className="mb-3 text-sm font-medium text-nuit">{t.avisTitre}</p>
+        <div className="p-5 sm:p-6">
+          <label htmlFor="avis" className="mb-3 block text-sm font-semibold text-nuit">
+            {iaIndisponible ? (erreurLimite ? t.limite : t.avisVide) : t.avisTitre}
+          </label>
           <textarea
-            value={avisGenere}
-            onChange={(e) => setAvisGenere(e.target.value)}
-            rows={6}
-            className="w-full resize-none rounded-xl border border-zinc-200 p-4 text-sm text-zinc-700 focus:border-zinc-400 focus:outline-none"
+            id="avis"
+            value={avis}
+            onChange={(e) => {
+              setAvis(e.target.value);
+              setCopie("non");
+            }}
+            rows={7}
+            placeholder={t.avisPlaceholder}
+            className="w-full resize-y rounded-xl border border-zinc-200 p-4 text-base text-zinc-700 focus:border-zinc-400 focus:outline-none"
           />
-          <button
-            onClick={copierEtOuvrirGoogle}
-            className="mt-4 flex h-12 w-full items-center justify-center rounded-full text-sm font-semibold text-white"
-            style={{ backgroundColor: entreprise.couleur_primaire }}
-          >
-            {t.copierOuvrir}
-          </button>
+          {iaIndisponible && (
+            <button onClick={() => generer(reponses)} className="mt-2 text-sm font-medium text-zinc-600 underline">
+              {t.reessayer}
+            </button>
+          )}
+          <p className="mt-4 rounded-xl bg-zinc-100 px-4 py-3 text-sm text-zinc-700">{t.consigne}</p>
+          <p aria-live="assertive" className="mt-3 text-center text-sm font-semibold">
+            {copie === "ok" && <span className="text-emerald-700">{t.copie}</span>}
+            {copie === "echec" && <span className="text-red-600">{t.echecCopie}</span>}
+          </p>
+          {avis.trim() ? (
+            <a
+              href={lienGoogle}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={copierEtSuivre}
+              className="mt-2 flex min-h-12 w-full items-center justify-center rounded-full px-4 py-3 text-center text-sm font-semibold"
+              style={{ backgroundColor: couleur, color: encre }}
+            >
+              {copie === "ok" ? t.rouvrir : t.copierOuvrir}
+            </a>
+          ) : (
+            <span
+              aria-disabled="true"
+              className="mt-2 flex min-h-12 w-full items-center justify-center rounded-full text-sm font-semibold opacity-40"
+              style={{ backgroundColor: couleur, color: encre }}
+            >
+              {t.copierOuvrir}
+            </span>
+          )}
         </div>
       )}
 
-      {phase === "feedback" && (
-        <div className="p-6">
-          <p className="text-base font-semibold text-nuit">{t.feedbackTitre}</p>
-          <p className="mt-1 text-sm text-zinc-500">{t.feedbackSousTitre}</p>
-          <textarea
-            value={feedbackMessage}
-            onChange={(e) => setFeedbackMessage(e.target.value)}
-            rows={5}
-            placeholder={t.feedbackPlaceholder}
-            className="mt-4 w-full resize-none rounded-xl border border-zinc-200 p-4 text-sm text-zinc-700 focus:border-zinc-400 focus:outline-none"
-          />
-          <button
-            onClick={envoyerFeedback}
-            disabled={!feedbackMessage.trim()}
-            className="mt-4 flex h-12 w-full items-center justify-center rounded-full text-sm font-semibold text-white disabled:opacity-40"
-            style={{ backgroundColor: entreprise.couleur_primaire }}
-          >
-            {t.envoyer}
-          </button>
-        </div>
-      )}
-
-      {phase === "merci" && (
-        <div className="p-10 text-center">
-          <p className="text-lg font-semibold text-nuit">{t.merciTitreGoogle}</p>
-          <p className="mt-2 text-sm text-zinc-500">{t.merciTexteGoogle}</p>
-        </div>
-      )}
-
-      {phase === "feedback_envoye" && (
-        <div className="p-10 text-center">
-          <p className="text-lg font-semibold text-nuit">{t.merciTitreFeedback}</p>
-          <p className="mt-2 text-sm text-zinc-500">{t.merciTexteFeedback}</p>
-        </div>
-      )}
-
-      <p className="pb-4 text-center text-[11px] text-zinc-400">propulsé par starnote</p>
+      <p className="pb-4 text-center text-[11px] text-zinc-400">{t.propulse}</p>
     </div>
   );
 }
 
-function EtapeQuestion({
+function Etape({
   question,
-  reponseActuelle,
-  texte,
+  langue,
+  initiale,
+  couleur,
+  derniere,
   onRepondre,
 }: {
   question: Question;
-  reponseActuelle: string | string[] | undefined;
-  texte: (typeof TEXTES)["fr"] | (typeof TEXTES)["en"];
-  onRepondre: (valeur: string | string[]) => void;
+  langue: Langue;
+  initiale: Reponse | undefined;
+  couleur: string;
+  derniere: boolean;
+  onRepondre: (reponse: Reponse | null) => void;
 }) {
-  const [selectionMultiple, setSelectionMultiple] = useState<string[]>(
-    Array.isArray(reponseActuelle) ? reponseActuelle : []
-  );
-  const [texteLibre, setTexteLibre] = useState(typeof reponseActuelle === "string" ? reponseActuelle : "");
+  const t = TEXTES[langue];
+  const [ids, setIds] = useState<string[]>(initiale?.ids ?? []);
+  const [autre, setAutre] = useState(initiale?.autre ?? "");
+  const [libre, setLibre] = useState(initiale?.texte ?? "");
+  const encre = texteSur(couleur);
+  const multiple = question.type === "choix_multiple";
+  const styleActif = { backgroundColor: couleur, borderColor: couleur, color: encre };
+  const classeBouton = "min-h-12 w-full rounded-xl border px-4 py-3 text-left text-sm transition-colors";
+  const boutonSuite = "mt-5 flex min-h-12 w-full items-center justify-center rounded-full text-sm font-semibold disabled:opacity-30";
+  const libelleSuite = derniere ? t.terminer : t.suivant;
 
-  if (question.type === "choix_unique") {
+  const titre = <h1 className="text-lg font-semibold text-nuit">{question.texte[langue]}</h1>;
+
+  if (question.type === "note") {
     return (
       <div>
-        <h2 className="text-lg font-semibold text-nuit">{question.texte}</h2>
-        <div className="mt-5 space-y-3">
-          {(question.options || []).map((option) => (
+        {titre}
+        <div className="mt-6 grid grid-cols-5 gap-2">
+          {[1, 2, 3, 4, 5].map((n) => (
             <button
-              key={option}
-              onClick={() => onRepondre(option)}
-              className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-left text-sm text-zinc-700 transition-colors hover:border-zinc-300 hover:bg-zinc-100"
+              key={n}
+              onClick={() => onRepondre({ ids: [String(n)] })}
+              aria-label={`${n}/5`}
+              className="flex h-14 flex-col items-center justify-center rounded-xl border border-zinc-200 text-base font-semibold text-zinc-700"
+              style={ids[0] === String(n) ? styleActif : undefined}
             >
-              {option}
+              {n}
+              <span aria-hidden="true" className="text-xs leading-none">★</span>
             </button>
           ))}
+        </div>
+        <div className="mt-2 flex justify-between gap-4 text-xs text-zinc-500">
+          <span>{t.note1}</span>
+          <span className="text-right">{t.note5}</span>
         </div>
       </div>
     );
   }
 
-  if (question.type === "choix_multiple") {
+  if (question.type === "texte_libre") {
     return (
       <div>
-        <h2 className="text-lg font-semibold text-nuit">{question.texte}</h2>
-        <p className="mt-1 text-xs text-zinc-400">{texte.plusieursChoix}</p>
-        <div className="mt-5 space-y-3">
-          {(question.options || []).map((option) => {
-            const selectionne = selectionMultiple.includes(option);
-            return (
-              <button
-                key={option}
-                onClick={() =>
-                  setSelectionMultiple((prev) =>
-                    selectionne ? prev.filter((o) => o !== option) : [...prev, option]
-                  )
-                }
-                className={`w-full rounded-xl border px-4 py-3 text-left text-sm transition-colors ${
-                  selectionne
-                    ? "border-nuit bg-nuit text-white"
-                    : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300"
-                }`}
-              >
-                {option}
-              </button>
-            );
-          })}
-        </div>
+        {titre}
+        <p className="mt-1 text-xs text-zinc-500">{t.facultatif}</p>
+        <textarea
+          value={libre}
+          onChange={(e) => setLibre(e.target.value)}
+          rows={4}
+          maxLength={1000}
+          aria-label={question.texte[langue]}
+          placeholder={t.champTexte}
+          className="mt-4 w-full resize-none rounded-xl border border-zinc-200 p-4 text-base text-zinc-700 focus:border-zinc-400 focus:outline-none"
+        />
         <button
-          onClick={() => onRepondre(selectionMultiple)}
-          disabled={selectionMultiple.length === 0}
-          className="mt-5 flex h-11 w-full items-center justify-center rounded-full bg-nuit text-sm font-semibold text-white disabled:opacity-30"
+          onClick={() => onRepondre(libre.trim() ? { texte: libre.trim() } : null)}
+          className={boutonSuite}
+          style={{ backgroundColor: couleur, color: encre }}
         >
-          {texte.suivant}
+          {derniere ? t.terminer : libre.trim() ? t.suivant : t.passer}
         </button>
       </div>
     );
   }
 
-  if (question.type === "note") {
-    return (
-      <div>
-        <h2 className="text-lg font-semibold text-nuit">{question.texte}</h2>
-        <div className="mt-6 flex justify-between gap-2">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              onClick={() => onRepondre(String(n))}
-              className="flex h-12 flex-1 items-center justify-center rounded-xl border border-zinc-200 text-base font-semibold text-zinc-700 hover:border-nuit hover:bg-nuit hover:text-white"
-            >
-              {n}
-            </button>
-          ))}
-        </div>
-        <div className="mt-2 flex justify-between text-xs text-zinc-400">
-          <span>{texte.note1}</span>
-          <span>{texte.note5}</span>
-        </div>
-      </div>
-    );
+  const choix = (question.options ?? []).map((o) => ({ id: o.id, label: o.label[langue] }));
+  if (question.autre !== false) choix.push({ id: ID_AUTRE, label: t.autre });
+  const autreChoisi = ids.includes(ID_AUTRE);
+
+  function choisir(id: string) {
+    if (multiple) {
+      setIds((prec) => (prec.includes(id) ? prec.filter((i) => i !== id) : [...prec, id]));
+    } else if (id === ID_AUTRE) {
+      setIds([id]);
+    } else {
+      onRepondre({ ids: [id] });
+    }
   }
 
   return (
     <div>
-      <h2 className="text-lg font-semibold text-nuit">{question.texte}</h2>
-      <p className="mt-1 text-xs text-zinc-400">{texte.facultatif}</p>
-      <textarea
-        value={texteLibre}
-        onChange={(e) => setTexteLibre(e.target.value)}
-        rows={4}
-        placeholder={texte.champTexte}
-        className="mt-5 w-full resize-none rounded-xl border border-zinc-200 p-4 text-sm text-zinc-700 focus:border-zinc-400 focus:outline-none"
-      />
-      <button
-        onClick={() => onRepondre(texteLibre)}
-        className="mt-4 flex h-11 w-full items-center justify-center rounded-full bg-nuit text-sm font-semibold text-white"
-      >
-        {texte.suivant}
-      </button>
+      {titre}
+      {multiple && <p className="mt-1 text-xs text-zinc-500">{t.plusieursChoix}</p>}
+      <div className="mt-4 space-y-2.5">
+        {choix.map((c) => {
+          const actif = ids.includes(c.id);
+          return (
+            <button
+              key={c.id}
+              onClick={() => choisir(c.id)}
+              aria-pressed={actif}
+              className={`${classeBouton} ${actif ? "" : "border-zinc-200 bg-zinc-50 text-zinc-700"}`}
+              style={actif ? styleActif : undefined}
+            >
+              {c.label}
+            </button>
+          );
+        })}
+      </div>
+      {autreChoisi && (
+        <input
+          autoFocus
+          value={autre}
+          onChange={(e) => setAutre(e.target.value)}
+          maxLength={300}
+          aria-label={t.precisez}
+          placeholder={t.precisez}
+          className="mt-3 w-full rounded-xl border border-zinc-200 px-4 py-3 text-base focus:border-zinc-400 focus:outline-none"
+        />
+      )}
+      {(multiple || autreChoisi) && (
+        <button
+          onClick={() => onRepondre({ ids, ...(autreChoisi && autre.trim() ? { autre: autre.trim() } : {}) })}
+          disabled={ids.length === 0}
+          className={boutonSuite}
+          style={{ backgroundColor: couleur, color: encre }}
+        >
+          {libelleSuite}
+        </button>
+      )}
     </div>
   );
 }

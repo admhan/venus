@@ -1,5 +1,6 @@
 import { FormulaireConnexion } from "@/components/connexion/FormulaireConnexion";
+import { getRequestLocale } from "@/lib/i18n-server";
 
-export default function PageConnexion() {
-  return <FormulaireConnexion locale="fr" />;
+export default async function Page() {
+  return <FormulaireConnexion locale={await getRequestLocale()} />;
 }

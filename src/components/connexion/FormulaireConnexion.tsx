@@ -8,6 +8,7 @@ import { getDict, localizedHref, type Locale } from "@/lib/i18n";
 
 export function FormulaireConnexion({ locale }: { locale: Locale }) {
   const dict = getDict(locale).connexion;
+  const erreurs = getDict(locale).errors;
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
@@ -26,11 +27,17 @@ export function FormulaireConnexion({ locale }: { locale: Locale }) {
     setChargement(false);
     if (error) {
       setErreur(
-        error.message === "Invalid login credentials" ? dict.errorInvalidCredentials : error.message
+        error.code === "email_not_confirmed"
+          ? dict.errorNotConfirmed
+          : error.code === "invalid_credentials" || error.message === "Invalid login credentials"
+            ? dict.errorInvalidCredentials
+            : erreurs.unavailable
       );
       return;
     }
-    router.push(localizedHref(locale, "/dashboard"));
+    // « suite » : page à rouvrir (ex. paiement). Uniquement une adresse interne.
+    const suite = new URLSearchParams(window.location.search).get("suite");
+    router.push(suite && /^\/(?![\/\\])/.test(suite) ? suite : localizedHref(locale, "/espace"));
     router.refresh();
   }
 
@@ -51,7 +58,7 @@ export function FormulaireConnexion({ locale }: { locale: Locale }) {
 
     setChargement(false);
     if (error) {
-      setErreur(error.message);
+      setErreur(error.status === 429 ? erreurs.rateLimit : erreurs.unavailable);
       return;
     }
     setLienEnvoye(true);
@@ -85,7 +92,7 @@ export function FormulaireConnexion({ locale }: { locale: Locale }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder={dict.emailPlaceholder}
-              className="w-full rounded-xl border border-zinc-200 px-4 py-3 text-sm focus:border-zinc-400 focus:outline-none"
+              className="w-full rounded-xl border border-zinc-200 px-4 py-3 text-base focus:border-zinc-400 focus:outline-none"
             />
             <input
               type="password"
@@ -93,7 +100,7 @@ export function FormulaireConnexion({ locale }: { locale: Locale }) {
               value={motDePasse}
               onChange={(e) => setMotDePasse(e.target.value)}
               placeholder={dict.passwordPlaceholder}
-              className="w-full rounded-xl border border-zinc-200 px-4 py-3 text-sm focus:border-zinc-400 focus:outline-none"
+              className="w-full rounded-xl border border-zinc-200 px-4 py-3 text-base focus:border-zinc-400 focus:outline-none"
             />
             {erreur && <p className="text-sm text-red-600">{erreur}</p>}
             <button
