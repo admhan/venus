@@ -6,6 +6,8 @@ entonnoir et à une rédaction assistée par IA.
 **Installation sur de nouveaux comptes : [docs/guide-installation.md](docs/guide-installation.md)
 et [docs/prompt-installation-claude.md](docs/prompt-installation-claude.md).**
 
+**Reprise du projet (état, décisions, ce qui reste) : [docs/contexte-projet.md](docs/contexte-projet.md).**
+
 **Mise en production et utilisation : [docs/mise-en-production.md](docs/mise-en-production.md)
 et [docs/tutoriel-administrateur.md](docs/tutoriel-administrateur.md).**
 

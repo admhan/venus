@@ -6,6 +6,10 @@ message.
 
 À faire ensuite : [guide-installation.md](guide-installation.md), pas à pas sur de nouveaux comptes.
 
+> **Installation neuve, sans données à reprendre :** le [guide](guide-installation.md) fait foi. Il
+> passe par les intégrations Vercel (Supabase, Resend, Stripe), qui ajoutent les clés
+> automatiquement. Les sections 3 à 6 ci-dessous servent surtout à transférer un existant.
+
 ## Avant de commencer
 
 1. **Version à transférer** : celle de la branche `main`. Chaque envoi sur `main` déploie le site.
@@ -20,7 +24,7 @@ partout.
 
 ## 2. GitHub (le code)
 
-1. Dans `admhan/venus` : Settings → Danger Zone → **Transfer**, vers le compte de la cliente.
+1. Dans le dépôt actuel : Settings → Danger Zone → **Transfer**, vers le compte de la cliente.
 2. Elle accepte l'e-mail de confirmation **dans les 24 heures**.
 3. Elle vous redonne un accès de collaborateur si nécessaire.
 4. Sur votre ordinateur :
