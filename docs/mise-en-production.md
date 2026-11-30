@@ -4,8 +4,8 @@
 > et [prompt-installation-claude.md](prompt-installation-claude.md). Ce document reste la
 > référence technique, notamment pour une base qui contient déjà des données.
 
-À suivre **dans l'ordre**. Ne fusionnez pas la branche dans `main` avant l'étape 6 : le nouveau
-code a besoin de la nouvelle base, et chaque envoi sur `main` déploie le site.
+À suivre **dans l'ordre**. Le code est sur `main` : il a besoin de la nouvelle base, et chaque
+envoi sur `main` déploie le site.
 
 ## 1. Comptes à mettre au nom de la cliente
 
@@ -73,7 +73,7 @@ Voir `.env.example`. **Nouvelles** : `ADMIN_EMAILS`, `RESEND_API_KEY`, `EMAIL_FR
 
 ## 6. Déployer
 
-Fusionner la branche `livraison-cliente` dans `main`. La tâche quotidienne est déclarée dans
+Redéployer `main`. La tâche quotidienne est déclarée dans
 `vercel.json`. Se connecter, ouvrir **Administration → Réglages** : tout doit être au vert, puis
 suivre la section 2 du tutoriel.
 

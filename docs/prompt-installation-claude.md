@@ -15,7 +15,7 @@ avec les clics exacts, en français simple.
 
 AVANT DE COMMENCER
 - Lis AGENTS.md, README.md, docs/guide-installation.md, docs/mise-en-production.md et .env.example.
-- La version à publier est celle de la branche livraison-cliente.
+- La version à publier est celle de la branche main.
 - Tiens le fichier suivi-installation.local.md : étapes faites, vérifications obtenues, ce qui
   reste. N'y écris aucun mot de passe ni aucune clé. Il n'est pas envoyé sur GitHub.
 
@@ -42,7 +42,7 @@ RÈGLES ABSOLUES
 ÉTAPES (dans l'ordre, avec une vérification après chacune)
 
 0. État des lieux
-   - Vérifie : branche livraison-cliente, node 20.9 ou plus, puis « npm ci », « npm test » et
+   - Vérifie : branche main à jour, node 20.9 ou plus, puis « npm ci », « npm test » et
      « npm run build ». En cas d'échec, arrête-toi et explique.
    - « git remote -v » : le dépôt doit appartenir à MON compte GitHub. S'il appartient à
      quelqu'un d'autre, arrête-toi : le transfert (guide, partie 1) n'est pas fait.
@@ -62,9 +62,6 @@ RÈGLES ABSOLUES
    - Guide-moi dans le guide, partie 3, point A, un écran après l'autre.
 
 3. Code et hébergement (connecteur Vercel)
-   - La branche main doit contenir la version de livraison-cliente. Si ce n'est pas le cas,
-     explique-moi, puis après mon accord : « git push origin livraison-cliente:main »
-     (sans --force ; en cas de refus de GitHub, arrête-toi).
    - Crée le projet Vercel dans MON équipe à partir de MON dépôt, branche de production main,
      région des fonctions à Paris (cdg1), proche de la base. Si l'autorisation GitHub manque,
      guide-moi.

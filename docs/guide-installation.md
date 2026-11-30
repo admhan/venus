@@ -78,11 +78,7 @@ git clone https://github.com/VOTRE-COMPTE/venus.git
 cd venus
 ```
 
-```bash
-git switch livraison-cliente
-```
-
-> La dernière commande est indispensable tant que `main` contient l'ancienne version.
+> La version à publier est sur `main`, la branche ouverte par défaut.
 > Si le dépôt est privé, GitHub demandera de vous identifier.
 
 ### E. Brancher les connecteurs
@@ -187,8 +183,7 @@ Après avoir ajouté ou changé des variables, demandez à Claude de redéployer
 - `BACKUP_PASSPHRASE` : une longue phrase secrète. **Conservez-en une copie hors de GitHub** :
   sans elle, les sauvegardes sont illisibles.
 
-Les logos ne sont pas inclus dans ces sauvegardes. La tâche ne démarre automatiquement que
-lorsqu'elle est présente sur `main`.
+Les logos ne sont pas inclus dans ces sauvegardes.
 
 ## Partie 4 — Tester avant d'ouvrir (mode test)
 

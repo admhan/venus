@@ -8,9 +8,7 @@ message.
 
 ## Avant de commencer
 
-1. **Enregistrer le travail sur GitHub** : tant que la branche `livraison-cliente` n'est ni commitée
-   ni poussée, la nouvelle version n'existe que sur votre ordinateur. Pousser cette branche ne
-   remplace pas le site en ligne (seul `main` le fait).
+1. **Version à transférer** : celle de la branche `main`. Chaque envoi sur `main` déploie le site.
 2. **La base actuelle contient-elle de vrais clients ?** La réponse décide de l'étape 3.
    La voir dans Vercel → projet `venus` → Storage → ouvrir dans Supabase → Table Editor.
 
@@ -77,8 +75,8 @@ enregistrements DNS à ajouter chez OVH.
 **Recommandé : un projet neuf chez elle**, sans reste de vos intégrations.
 
 1. Dans son équipe Vercel : **Add New → Project**, importer son dépôt `venus`.
-2. Saisir à la main toutes les variables de `.env.example`, avec **ses** clés, avant de fusionner
-   `livraison-cliente` dans `main`. Marquer les clés secrètes « Sensitive ».
+2. Saisir à la main toutes les variables de `.env.example`, avec **ses** clés, avant la mise
+   en service. Marquer les clés secrètes « Sensitive ».
 3. Tester sur l'adresse `.vercel.app`.
 4. Déplacer le domaine : le retirer de votre projet, l'ajouter au sien, puis suivre les
    instructions DNS (et de vérification) affichées par Vercel. Prévoir une courte coupure.
